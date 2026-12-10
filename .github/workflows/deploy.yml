@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 # 两次合并先后到达时，迁移与上传必须按顺序跑完，不能互相插队。
 concurrency:
@@ -45,13 +46,24 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Download prebuilt output from pr-check
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v7
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: soulkeep-build-${{ github.event.workflow_run.head_sha }}
+          path: .cloudflare/output/v1
+      - name: Build when dispatched manually
+        if: github.event_name == 'workflow_dispatch'
+        run: pnpm exec cf build
       - name: Apply D1 migrations
-        run: pnpm exec wrangler d1 migrations apply soulkeep --remote --config wrangler.jsonc
+        run: pnpm exec cf d1 migrations apply 6e692d22-b414-4ba1-9b4a-1398584e6dd7 --dir migrations
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: Build and deploy the Worker
-        run: pnpm deploy
+      - name: Deploy prebuilt Worker
+        run: pnpm exec cf deploy --prebuilt
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
